@@ -6,7 +6,7 @@ Phones talk to the Mac over whichever link works best, picked automatically (`Li
 
 1. USB cable: the phone listens on TCP port 52301 on its loopback; the Mac reaches it through usbmuxd (peertalk approach), length-prefixed messages (`StreamFrame`).
 2. Router Wi-Fi: UDP plus Bonjour `_padphone._udp`.
-3. Peer-to-peer Wi-Fi (AWDL): the same service, only while no cable or router Wi-Fi is healthy (AWDL makes router Wi-Fi jittery).
+3. Peer-to-peer Wi-Fi (AWDL): the same service, only while no cable or router Wi-Fi is healthy (AWDL makes router Wi-Fi jittery). Inputs reach the Mac in a few ms, but each message to the phone waits for the phone's next AWDL window: 5 to 300 ms, about 80 on average (measured while both were also on router Wi-Fi).
 4. Bluetooth LE: the phone is a peripheral with Padphone's service (`PadphoneProtocol.bluetooth*`), the Mac a central.
 
 ## Commands
@@ -64,6 +64,7 @@ Launch arguments, for tests only:
 | iPhone | `-padphoneOrientation landscapeLeft` | Turns the picture that way (the Simulator cannot be rotated without Simulator.app) |
 | iPhone | `-padphoneLinks bluetooth` | Uses only the links named (`usb`, `wifi`, `p2p`, `bluetooth`, comma-separated) |
 | Mac | `-padphoneLinks wifi,usb` | Leaves out the cable or Bluetooth when not named (UDP is always on); keeps a local run from asking for Bluetooth |
+| Both | `-padphoneLinkStats YES` | Logs each UDP link's traffic once a second (`LinkMeter`): sends handed over, outstanding, one-way delay trend, round-trip spread, interfaces |
 
 The recipe: launch the Mac app (`open build/DerivedData/Build/Products/Debug/Padphone.app --args -padphoneAutoApprove YES`), install and launch the iOS app in a booted Simulator with `-padphoneSyntheticInput YES`, then run `swift run --package-path Tools/ProControllerProbe pro-probe all --seconds 6`. Logs: `/usr/bin/log stream --predicate 'subsystem == "com.leocombaret.padphone"'` (the Mac logs RTT, input rate and loss once a second; the phone logs each rumble it receives). A Simulator reaches its own Mac over loopback: the Mac's Bonjour name also resolves to the host's VM bridges, which need not reach it. The Simulator has no cable, AWDL or Bluetooth; its cable port is the host's `127.0.0.1:52301`, so a script that connects there and relays the framed messages to the Mac app's UDP port plays the cable.
 

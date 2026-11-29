@@ -209,6 +209,35 @@ struct PhoneSessionsTests {
         #expect(s.receive(.ping(77), from: 1, at: 11) == [.send(.pong(77), to: 1)])
     }
 
+    @Test func theRoundTripIsSmoothedLikeThePhones() throws {
+        var s = PhoneSessions(allowed: [Self.a])
+        _ = s.receive(Self.hello(Self.a), from: 1, at: 0)
+        var rtts: [Double] = []
+        for (t, rtt) in [(0.0, 0.01), (2.0, 0.21)] {
+            guard case let .send(.ping(token), _) = try #require(s.tick(at: t).first) else { Issue.record("no ping"); return }
+            _ = s.receive(.pong(token), from: 1, at: t + rtt)
+            rtts.append(try #require(s.phone(Self.a)?.roundTrip))
+        }
+        #expect(abs(rtts[0] - 0.01) < 1e-6)
+        #expect(abs(rtts[1] - 0.06) < 1e-6)   // one slow pong moves it a quarter of the way
+    }
+
+    /// A steady cadence near a multiple of a periodic delay samples it at a slowly sliding phase: on peer-to-peer Wi-Fi the
+    /// round trip climbed for half a minute and fell back. Irregular gaps sample every phase of AWDL's 1.049 s schedule.
+    @Test func pingsComeAboutOnceASecondAtIrregularGaps() {
+        let gaps = (1...120).map(PhoneSessions.pingGap)
+        #expect(gaps.allSatisfy { (0.5..<1.5).contains($0) })
+        #expect(abs(gaps.reduce(0, +) / Double(gaps.count) - 1) < 0.02)
+        let awdlCycle = 4 * 256 * 1.024e-3
+        var t = 0.0
+        var phases = [Int](repeating: 0, count: 4)
+        for gap in gaps {
+            t += gap
+            phases[Int(t.truncatingRemainder(dividingBy: awdlCycle) / awdlCycle * 4)] += 1
+        }
+        #expect(phases.allSatisfy { $0 >= 20 })   // each quarter of the schedule gets its share of the 120 pings
+    }
+
     // MARK: Host feedback
 
     @Test func rumbleIsForwardedAndRepeatedUntilSilent() {

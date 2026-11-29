@@ -36,6 +36,9 @@ nonisolated final class PhoneLink: @unchecked Sendable {
     static let helloInterval = 1.0
     static let reportInterval = 1.0
     static let lostAfter = 3.0
+    /// A UDP link up but unheard this long is opened again. It resolved the Mac's Bonjour service once, and the Mac may
+    /// have restarted since, on another port under the same name.
+    static let reopenAfter = 2.0
 
     static var allowedLinks: Set<LinkKind> { LinkKind.allowed(UserDefaults.standard.string(forKey: "padphoneLinks")) }
 
@@ -49,6 +52,7 @@ nonisolated final class PhoneLink: @unchecked Sendable {
     private var transports: [LinkKind: PhoneTransport] = [:]
     private var probes: [LinkKind: LinkProbe] = [:]
     private var lastHello: [LinkKind: Double] = [:]
+    private var opened: [LinkKind: Double] = [:]
     private var wifiPath: (endpoint: NWEndpoint, local: Bool)?
     private var p2pPath: (endpoint: NWEndpoint, interface: NWInterface)?
     private var state = ControllerState()
@@ -156,6 +160,7 @@ nonisolated final class PhoneLink: @unchecked Sendable {
         transports[transport.kind] = transport
         probes[transport.kind] = LinkProbe()
         lastHello[transport.kind] = nil
+        opened[transport.kind] = now
         transport.start()
     }
 
@@ -197,6 +202,7 @@ nonisolated final class PhoneLink: @unchecked Sendable {
     }
 
     private func probeTick() {
+        reopenSilentLinks(at: now)
         for (kind, transport) in transports where transport.isUp { probe(kind, transport) }
         evaluate()
         if !isLost, now - lastHeard > Self.lostAfter {
@@ -236,6 +242,21 @@ nonisolated final class PhoneLink: @unchecked Sendable {
             onEvent(.fallbacks(policy.fallbacks))
         }
         updateFallbacks()
+    }
+
+    private func reopenSilentLinks(at now: Double) {
+        for kind in [LinkKind.wifi, .p2p] {
+            guard let transport = transports[kind], transport.isUp, let opened = opened[kind] else { continue }
+            let silence = min(probes[kind]?.health(isUp: true, at: now).silence ?? .infinity, now - opened)
+            guard silence > Self.reopenAfter else { continue }
+            log.notice("\(kind.rawValue, privacy: .public): silent for \(String(format: "%.1f s", silence), privacy: .public), opening it again")
+            if kind == .wifi, let path = wifiPath {
+                replace(.wifi, with: UDPTransport.wifi(path.endpoint, local: path.local, queue: queue, callbacks: callbacks(.wifi)))
+            } else {
+                remove(kind)
+                updateFallbacks()
+            }
+        }
     }
 
     /// Brings the fallback links up or down as the policy wants them; peer-to-peer once the Mac was found over AWDL.
@@ -295,8 +316,12 @@ nonisolated final class PhoneLink: @unchecked Sendable {
         isLost = false
         probes[kind, default: LinkProbe()].heard(at: now)
         switch message {
-        case let .pong(token): probes[kind]?.answered(token, at: now)
-        case let .ping(token): transports[kind]?.send(WireMessage.pong(token).datagram)
+        case let .pong(token):
+            probes[kind]?.answered(token, at: now)
+            transports[kind]?.answered(token, at: now)
+        case let .ping(token):
+            transports[kind]?.send(WireMessage.pong(token).datagram)
+            transports[kind]?.stamped(token, at: now)
         case let .welcome(welcome): onEvent(.welcome(welcome))
         case let .rumble(rumble): onEvent(.rumble(rumble))
         case let .playerLights(player): onEvent(.playerLights(Int(player)))

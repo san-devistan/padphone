@@ -44,6 +44,8 @@ nonisolated final class PadphoneServer: @unchecked Sendable {
     private var rejected = 0
     private var usb: USBLinks?
     private var bluetooth: BluetoothLinks?
+    /// UDP links' traffic, while `LinkMeter.isOn`.
+    private var meters: [Int: (connection: NWConnection, meter: LinkMeter)] = [:]
 
     init(onMessage: @escaping @Sendable (WireMessage, Int) -> Void, onLink: @escaping @Sendable (Int, LinkKind?) -> Void,
          onState: @escaping @Sendable (State) -> Void) {
@@ -65,6 +67,7 @@ nonisolated final class PadphoneServer: @unchecked Sendable {
         queue.async {
             self.listen()
             self.scheduleIdleSweep()
+            if LinkMeter.isOn { self.scheduleMeterLog() }
             let allowed = LinkKind.allowed(UserDefaults.standard.string(forKey: "padphoneLinks"))
             if allowed.contains(.usb) {
                 let usb = USBLinks(queue: self.queue, server: self)
@@ -100,11 +103,19 @@ nonisolated final class PadphoneServer: @unchecked Sendable {
     // MARK: Links, for the transports (on the queue)
 
     func open(_ kind: LinkKind, send: @escaping ([UInt8]) -> Void, close: @escaping () -> Void) -> Int {
-        let link = nextLink
-        nextLink += 1
+        let link = newLink()
+        open(link, kind, send: send, close: close)
+        return link
+    }
+
+    private func newLink() -> Int {
+        defer { nextLink += 1 }
+        return nextLink
+    }
+
+    private func open(_ link: Int, _ kind: LinkKind, send: @escaping ([UInt8]) -> Void, close: @escaping () -> Void) {
         links[link] = Link(kind: kind, send: send, close: close)
         onLink(link, kind)
-        return link
     }
 
     func setKind(_ kind: LinkKind, of link: Int) {
@@ -118,7 +129,12 @@ nonisolated final class PadphoneServer: @unchecked Sendable {
         guard links[link] != nil else { return }
         links[link]?.lastHeard = Date()
         do {
-            onMessage(try WireMessage(datagram: bytes), link)
+            let message = try WireMessage(datagram: bytes)
+            if meters[link] != nil {
+                meters[link]?.meter.didReceive()
+                if case let .ping(token) = message { meters[link]?.meter.stamped(token, at: ProcessInfo.processInfo.systemUptime) }
+            }
+            onMessage(message, link)
         } catch {
             rejected += 1
             if rejected == 1 || rejected % 100 == 0 {
@@ -128,6 +144,7 @@ nonisolated final class PadphoneServer: @unchecked Sendable {
     }
 
     func closed(_ link: Int) {
+        meters[link] = nil
         guard let entry = links.removeValue(forKey: link) else { return }
         log.notice("link \(link) (\(entry.kind.rawValue, privacy: .public)) closed")
         onLink(link, nil)
@@ -168,20 +185,52 @@ nonisolated final class PadphoneServer: @unchecked Sendable {
     }
 
     private func accept(_ connection: NWConnection) {
-        let link = open(Self.kind(of: connection),
-                        send: { connection.send(content: Data($0), completion: .idempotent) },
-                        close: { connection.cancel() })
+        let link = newLink()
+        open(link, Self.kind(of: connection),
+             send: { [weak self] bytes in self?.send(bytes, on: connection, link: link) },
+             close: { connection.cancel() })
+        if LinkMeter.isOn { meters[link] = (connection, LinkMeter()) }
         log.notice("link \(link): \(String(describing: connection.endpoint), privacy: .public)")
         connection.stateUpdateHandler = { [weak self, weak connection] state in
             guard let self, let connection else { return }
             switch state {
-            case .ready: setKind(Self.kind(of: connection), of: link)
+            case .ready:
+                log.notice("link \(link) ready: \(LinkMeter.path(of: connection), privacy: .public)")
+                setKind(Self.kind(of: connection), of: link)
             case .failed, .cancelled: closed(link)
             default: break
             }
         }
+        connection.pathUpdateHandler = { [weak self, weak connection] _ in
+            guard let self, let connection else { return }
+            log.notice("link \(link) path: \(LinkMeter.path(of: connection), privacy: .public)")
+        }
         connection.start(queue: queue)
         receive(on: connection, link: link)
+    }
+
+    private func send(_ bytes: [UInt8], on connection: NWConnection, link: Int) {
+        guard meters[link] != nil else {
+            connection.send(content: Data(bytes), completion: .idempotent)
+            return
+        }
+        let sentAt = ProcessInfo.processInfo.systemUptime
+        meters[link]?.meter.didSend()
+        connection.send(content: Data(bytes), completion: .contentProcessed { [weak self] _ in
+            self?.meters[link]?.meter.didComplete(after: ProcessInfo.processInfo.systemUptime - sentAt)
+        })
+    }
+
+    private func scheduleMeterLog() {
+        queue.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self else { return }
+            for link in meters.keys.sorted() {
+                guard let kind = links[link]?.kind, let connection = meters[link]?.connection,
+                      let line = meters[link]?.meter.line() else { continue }
+                log.notice("link \(link) \(kind.rawValue, privacy: .public) meter: \(line, privacy: .public); \(LinkMeter.path(of: connection), privacy: .public)")
+            }
+            scheduleMeterLog()
+        }
     }
 
     /// Peer-to-peer when it comes over an AWDL interface.

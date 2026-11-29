@@ -15,6 +15,15 @@ nonisolated protocol PhoneTransport: AnyObject {
     func start()
     func stop()
     func send(_ message: [UInt8])
+    /// A ping from the Mac, stamped with its uptime: for `LinkMeter`.
+    func stamped(_ token: UInt64, at now: Double)
+    /// A pong to the phone's ping sent at `token`: for `LinkMeter`.
+    func answered(_ token: UInt64, at now: Double)
+}
+
+nonisolated extension PhoneTransport {
+    func stamped(_ token: UInt64, at now: Double) {}
+    func answered(_ token: UInt64, at now: Double) {}
 }
 
 nonisolated struct TransportCallbacks {
@@ -37,6 +46,8 @@ nonisolated final class UDPTransport: PhoneTransport, @unchecked Sendable {
     private let log = Logger(subsystem: "com.leocombaret.padphone", category: "Link")
     private var connection: NWConnection?
     private var isStopped = false
+    private var meter = LinkMeter()
+    private var meterTimer: DispatchSourceTimer?
 
     /// Router Wi-Fi: no peer-to-peer (AWDL makes it jittery) and no cellular. A local Mac (the Simulator's own) is reached
     /// over loopback: its Bonjour name also resolves to the host's other interfaces, VM bridges among them, which need
@@ -71,17 +82,49 @@ nonisolated final class UDPTransport: PhoneTransport, @unchecked Sendable {
     func start() {
         isStopped = false
         connect()
+        if LinkMeter.isOn { startMeter() }
     }
 
     func stop() {
         isStopped = true
+        meterTimer?.cancel()
+        meterTimer = nil
         connection?.cancel()
         connection = nil
         setUp(false)
     }
 
     func send(_ message: [UInt8]) {
-        connection?.send(content: Data(message), completion: .idempotent)
+        guard let connection else { return }
+        guard meterTimer != nil else {
+            connection.send(content: Data(message), completion: .idempotent)
+            return
+        }
+        let sentAt = ProcessInfo.processInfo.systemUptime
+        meter.didSend()
+        connection.send(content: Data(message), completion: .contentProcessed { [weak self] _ in
+            self?.meter.didComplete(after: ProcessInfo.processInfo.systemUptime - sentAt)
+        })
+    }
+
+    func stamped(_ token: UInt64, at now: Double) {
+        meter.stamped(token, at: now)
+    }
+
+    func answered(_ token: UInt64, at now: Double) {
+        meter.answered(token, at: now)
+    }
+
+    private func startMeter() {
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 1, repeating: 1)
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            let path = connection.map(LinkMeter.path) ?? "no connection"
+            log.notice("\(self.kind.rawValue, privacy: .public) meter: \(self.meter.line(), privacy: .public); \(path, privacy: .public)")
+        }
+        timer.resume()
+        meterTimer = timer
     }
 
     private func connect() {
@@ -90,7 +133,7 @@ nonisolated final class UDPTransport: PhoneTransport, @unchecked Sendable {
             guard let self, let connection, connection === self.connection else { return }
             switch state {
             case .ready:
-                log.notice("\(self.kind.rawValue, privacy: .public): connected to \(String(describing: connection.currentPath?.remoteEndpoint), privacy: .public)")
+                log.notice("\(self.kind.rawValue, privacy: .public): connected, \(LinkMeter.path(of: connection), privacy: .public)")
                 setUp(true)
                 receive(on: connection)
             case let .waiting(error):
@@ -108,6 +151,10 @@ nonisolated final class UDPTransport: PhoneTransport, @unchecked Sendable {
                 break
             }
         }
+        connection.pathUpdateHandler = { [weak self, weak connection] _ in
+            guard let self, let connection, connection === self.connection else { return }
+            log.notice("\(self.kind.rawValue, privacy: .public): path \(LinkMeter.path(of: connection), privacy: .public)")
+        }
         self.connection = connection
         connection.start(queue: queue)
     }
@@ -115,7 +162,10 @@ nonisolated final class UDPTransport: PhoneTransport, @unchecked Sendable {
     private func receive(on connection: NWConnection) {
         connection.receiveMessage { [weak self] data, _, _, error in
             guard let self, connection === self.connection else { return }
-            if let data, !data.isEmpty { callbacks.onReceive([UInt8](data)) }
+            if let data, !data.isEmpty {
+                meter.didReceive()
+                callbacks.onReceive([UInt8](data))
+            }
             if error == nil { receive(on: connection) }
         }
     }

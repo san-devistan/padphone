@@ -17,6 +17,7 @@ public struct PhoneSessions: Sendable {
     /// The phone streams inputs about 125 times a second: a gap this long is a lost link, not a still thumb.
     public static let inputSilence = 0.25
     public static let slotHold = 30.0
+    /// Pings come once a second on average, at irregular gaps (`pingGap`).
     public static let pingInterval = 1.0
     public static let statsInterval = 1.0
     /// The host may send one rumble and expect it to last, but the phone stops after `RumbleRenderer.watchdog` without
@@ -37,7 +38,7 @@ public struct PhoneSessions: Sendable {
         public fileprivate(set) var isConnected = true
         /// The player the host's lights show, 1...8; 0 for none.
         public fileprivate(set) var player = 0
-        /// The latest ping's round trip, in seconds.
+        /// The pings' round trip, in seconds, smoothed as the phone smooths its own (`LinkProbe`).
         public fileprivate(set) var roundTrip: Double?
         /// Inputs lost over the last stats window, 0...1; nil before one is known.
         public fileprivate(set) var loss: Double?
@@ -54,6 +55,7 @@ public struct PhoneSessions: Sendable {
         fileprivate var lastSequence: UInt32?
         fileprivate var lastSampleTime: UInt64?
         fileprivate var lastPing = -Double.infinity
+        fileprivate var pings = 0
         fileprivate var rumble: HDRumble?
         fileprivate var rumbleSentAt = -Double.infinity
         fileprivate var window: Window
@@ -125,7 +127,8 @@ public struct PhoneSessions: Sendable {
             update(link: link) { phone in
                 phone.lastHeard = now
                 let rtt = now - Self.seconds(token)
-                if rtt >= 0, rtt < Self.slotHold { phone.roundTrip = rtt }
+                guard rtt >= 0, rtt < Self.slotHold else { return }
+                phone.roundTrip = phone.roundTrip.map { $0 + LinkProbe.smoothing * (rtt - $0) } ?? rtt
             }
             return []
         case .welcome, .rumble, .playerLights:
@@ -204,8 +207,9 @@ public struct PhoneSessions: Sendable {
                 phones[index].isStalled = true
                 effects.append(.drive(phone.id, ControllerState(), motion: [.resting]))
             }
-            if now - phone.lastPing >= Self.pingInterval {
+            if now - phone.lastPing >= Self.pingGap(phone.pings) {
                 phones[index].lastPing = now
+                phones[index].pings += 1
                 effects.append(.send(.ping(Self.token(now)), to: phone.link))
             }
             if let rumble = phone.rumble, now - phone.rumbleSentAt >= Self.rumbleRepeat {
@@ -318,6 +322,15 @@ public struct PhoneSessions: Sendable {
     /// Sequence numbers wrap: a newer one is less than half the range ahead.
     static func isNewer(_ sequence: UInt32, than last: UInt32) -> Bool {
         Int32(bitPattern: sequence &- last) > 0
+    }
+
+    /// The wait before ping `count`: 0.5 to 1.5 times `pingInterval`, stepped by the golden ratio so no two gaps repeat.
+    /// At a steady cadence, pings sample a periodic delay at a slowly sliding phase. On peer-to-peer Wi-Fi a message to
+    /// the phone waits up to ~300 ms for the phone's next AWDL window, on a schedule repeating every 4 × 256 TU (1.049 s);
+    /// pings every ~1.045 s (once a second, on 50 ms ticks) waited a few ms longer each time, so their round trip climbed
+    /// from 5 to 270 ms over half a minute, dropped and climbed again, while other messages waited no longer than before.
+    static func pingGap(_ count: Int) -> Double {
+        pingInterval * (0.5 + (Double(count) * 0.618_033_988_749_895).truncatingRemainder(dividingBy: 1))
     }
 
     /// A ping's token is the time it was sent, in microseconds.
