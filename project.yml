@@ -1,0 +1,58 @@
+name: Padphone
+
+options:
+  bundleIdPrefix: com.leocombaret
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    DEVELOPMENT_TEAM: QMWC7QVJ59
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  PadphoneCore:
+    path: Packages/PadphoneCore
+
+targets:
+  Padphone:
+    type: application
+    platform: auto
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: Padphone/Shared
+      - path: Padphone/iOS
+        destinationFilters: [iOS]
+      - path: Padphone/macOS
+        destinationFilters: [macOS]
+      - path: Config
+        buildPhase: none
+    dependencies:
+      - package: PadphoneCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.leocombaret.padphone
+        PRODUCT_NAME: Padphone
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+
+        # Info.plist: generated keys merged with the checked-in file (Bonjour, local network).
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Config/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Padphone
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        "INFOPLIST_KEY_LSUIElement[sdk=macosx*]": YES
+
+        # Entitlements per platform.
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Config/Padphone-macOS.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": Config/Padphone-iOS.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Config/Padphone-iOS.entitlements
+        "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
+    scheme: {}
