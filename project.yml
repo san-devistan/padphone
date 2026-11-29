@@ -49,6 +49,9 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         "INFOPLIST_KEY_LSUIElement[sdk=macosx*]": YES
+        # iPhone: a controller held in landscape, no status bar.
+        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone[sdk=iphone*]": "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        "INFOPLIST_KEY_UIStatusBarHidden[sdk=iphone*]": YES
 
         # Entitlements per platform.
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Config/Padphone-macOS.entitlements

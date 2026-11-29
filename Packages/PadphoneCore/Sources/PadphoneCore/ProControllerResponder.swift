@@ -51,8 +51,13 @@ public struct ProControllerResponder: Sendable {
 
     /// The report to push now: 0x30 in full mode, 0x3F in simple mode.
     public mutating func streamReport(state: ControllerState) -> [UInt8] {
+        streamReport(state: state, motion: [state.motion, state.motion, state.motion])
+    }
+
+    /// The same, with the three IMU samples report 0x30 carries, oldest first.
+    public mutating func streamReport(state: ControllerState, motion: [ControllerState.Motion]) -> [UInt8] {
         switch inputMode {
-        case .full: ProController.fullReport(state: state, timer: nextTimer())
+        case .full: ProController.fullReport(state: state, motion: motion, timer: nextTimer())
         case .simple: ProController.simpleReport(state: state)
         }
     }

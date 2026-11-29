@@ -53,6 +53,13 @@ public struct HDRumble: Equatable, Sendable {
     public var left: HDRumbleSample
     public var right: HDRumbleSample
 
+    public static let silent = HDRumble(left: .silent, right: .silent)
+
+    public init(left: HDRumbleSample, right: HDRumbleSample) {
+        self.left = left
+        self.right = right
+    }
+
     public init?(_ bytes: [UInt8]) {
         guard bytes.count == 8,
               let left = HDRumbleSample(Array(bytes[0..<4])),

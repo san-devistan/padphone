@@ -66,7 +66,7 @@ final class TestController {
             while !Task.isCancelled {
                 let elapsed = start.duration(to: clock.now)
                 let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-                await controller.update(pattern.state(at: seconds))
+                controller.update(pattern.state(at: seconds))
                 try? await Task.sleep(for: ProController.reportPeriod)
             }
         }

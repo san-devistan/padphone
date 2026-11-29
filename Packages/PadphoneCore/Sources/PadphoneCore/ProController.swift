@@ -152,8 +152,13 @@ public enum ProController {
     /// Report 0x30, standard full mode: the header, then three IMU samples 5 ms apart (the newest last). One state
     /// gives one sample, so it is repeated; nxnative drops a report whose timer byte repeats the last one (pad_jc1.h:158).
     public static func fullReport(state: ControllerState, timer: UInt8) -> [UInt8] {
-        let sample = imuSample(state.motion)
-        return standardHeader(id: 0x30, timer: timer, state: state) + sample + sample + sample
+        fullReport(state: state, motion: [state.motion, state.motion, state.motion], timer: timer)
+    }
+
+    /// Report 0x30 with three distinct IMU samples, oldest first (`MotionQueue` picks them).
+    public static func fullReport(state: ControllerState, motion: [ControllerState.Motion], timer: UInt8) -> [UInt8] {
+        precondition(motion.count == 3, "report 0x30 carries three IMU samples")
+        return standardHeader(id: 0x30, timer: timer, state: state) + motion.flatMap(imuSample)
     }
 
     /// Report 0x21: the header, then the ack byte, the subcommand it answers and its data, padded to 49 bytes.
