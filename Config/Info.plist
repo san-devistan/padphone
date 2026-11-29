@@ -6,6 +6,8 @@
 	<string>Padphone uses the local network to connect your iPhone to your Mac as a game controller.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Padphone uses Bluetooth to keep your iPhone connected to your Mac as a game controller when they share no Wi-Fi.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_padphone._udp</string>
