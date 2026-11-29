@@ -138,11 +138,11 @@ private struct IdentityPicker: View {
         VStack(alignment: .leading, spacing: 4) {
             Picker("Phones appear as", selection: $hub.identity) {
                 Text("Pro Controller").tag(ProControllerIdentity.proController)
-                Text("NX2Apple only (raw HID)").tag(ProControllerIdentity.clone)
+                Text("Separate motion per phone (raw HID)").tag(ProControllerIdentity.clone)
             }
             Text(hub.identity == .proController
-                 ? "Every Mac game sees it. On macOS 26, only the first one has gyro in NX2Apple."
-                 : "Only NX2Apple sees it, each with its own gyro: for two or more phones on macOS 26.")
+                 ? "Every Mac game sees it. On macOS 26, apps that read raw HID get motion from the first phone only."
+                 : "Only apps that read raw HID see it, each phone with its own motion: for two or more phones on macOS 26.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -184,7 +184,7 @@ private struct DebugSection: View {
         VStack(alignment: .leading, spacing: 6) {
             Picker("Test identity", selection: $testController.identity) {
                 Text("Pro Controller (057E:2009)").tag(ProControllerIdentity.proController)
-                Text("NX2Apple only (raw HID)").tag(ProControllerIdentity.clone)
+                Text("Separate motion per phone (raw HID)").tag(ProControllerIdentity.clone)
             }
             ForEach(testController.status, id: \.self) { line in
                 Text(line)

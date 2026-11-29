@@ -37,11 +37,10 @@ final class PadModel {
     /// The link inputs go on; nil until the Mac answers on one.
     private(set) var linkKind: LinkKind?
     private(set) var tracker: TouchTracker
-    /// The Taptic Engine playing the Mac's rumble; Settings shows its state.
+    /// The Taptic Engine playing the Mac's rumble.
     let haptics = RumblePlayer()
-    /// Rumble messages from the Mac since the app started, and the last one: Settings shows them.
-    private(set) var rumblesReceived = 0
-    private(set) var lastRumble: HDRumble?
+    /// The last rumble from the Mac: only a change is logged.
+    @ObservationIgnored private var lastRumble: HDRumble?
     var layout: ControllerLayout { tracker.layout }
     let isSynthetic = SyntheticInput.isEnabled
     var showsSettings = false
@@ -258,7 +257,6 @@ final class PadModel {
             player = Int(welcome.player)
             if status == .playing { haptics.prepare() } else { haptics.stop() }
         case let .rumble(r):
-            rumblesReceived += 1
             if r != lastRumble {
                 lastRumble = r
                 log.notice("rumble received: left \(r.left.lowFrequency, format: .fixed(precision: 0)) Hz × \(r.left.lowAmplitude, format: .fixed(precision: 3)) / \(r.left.highFrequency, format: .fixed(precision: 0)) Hz × \(r.left.highAmplitude, format: .fixed(precision: 3)), right \(r.right.lowFrequency, format: .fixed(precision: 0)) Hz × \(r.right.lowAmplitude, format: .fixed(precision: 3)) / \(r.right.highFrequency, format: .fixed(precision: 0)) Hz × \(r.right.highAmplitude, format: .fixed(precision: 3))")

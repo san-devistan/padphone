@@ -1,6 +1,5 @@
 import CoreHaptics
 import Foundation
-import Observation
 import os
 import PadphoneCore
 
@@ -14,7 +13,7 @@ import PadphoneCore
 ///
 /// Button taps play on their own prepared players on the same engine, so they add no setup to a press and play on top
 /// of rumble without stopping it.
-@MainActor @Observable
+@MainActor
 final class RumblePlayer {
     /// The continuous event's base sharpness; the sharpness control adds to it.
     private static let baseSharpness: Float = 0.5
@@ -22,24 +21,15 @@ final class RumblePlayer {
     private static let idleStop = 10.0
 
     let isSupported = CHHapticEngine.capabilitiesForHardware().supportsHaptics
-    /// The engine's state, for Settings.
-    private(set) var status: String
-    /// The last rumble level played, for Settings.
-    private(set) var lastLevel: HapticLevel?
-    private(set) var lastError: String?
 
-    @ObservationIgnored private let log = Logger(subsystem: "com.leocombaret.padphone", category: "Rumble")
-    @ObservationIgnored private var renderer = RumbleRenderer()
-    @ObservationIgnored private var engine: CHHapticEngine?
-    @ObservationIgnored private var isRunning = false
-    @ObservationIgnored private var continuous: CHHapticAdvancedPatternPlayer?
-    @ObservationIgnored private var taps: [ButtonHaptics.Strength: CHHapticPatternPlayer] = [:]
-    @ObservationIgnored private var mute: Task<Void, Never>?
-    @ObservationIgnored private var idle: Task<Void, Never>?
-
-    init() {
-        status = isSupported ? "Not started" : "This iPhone has no haptics"
-    }
+    private let log = Logger(subsystem: "com.leocombaret.padphone", category: "Rumble")
+    private var renderer = RumbleRenderer()
+    private var engine: CHHapticEngine?
+    private var isRunning = false
+    private var continuous: CHHapticAdvancedPatternPlayer?
+    private var taps: [ButtonHaptics.Strength: CHHapticPatternPlayer] = [:]
+    private var mute: Task<Void, Never>?
+    private var idle: Task<Void, Never>?
 
     /// Starts the engine and makes the button taps' players ahead of the first press or rumble.
     func prepare() {
@@ -59,7 +49,6 @@ final class RumblePlayer {
         if let tap = frame.transient { playTransient(tap) }
         guard let player = runningContinuous() else { return }
         send(level, to: player)
-        lastLevel = level
         idle?.cancel()
         mute = Task { [weak self] in
             try? await Task.sleep(for: .seconds(RumbleRenderer.watchdog))
@@ -164,7 +153,6 @@ final class RumblePlayer {
             let engine = try self.engine ?? makeEngine()
             try engine.start()
             isRunning = true
-            status = "Running"
             log.notice("haptic engine running")
             return engine
         } catch {
@@ -193,12 +181,10 @@ final class RumblePlayer {
         continuous = nil
         taps = [:]
         renderer.reset()
-        status = why.prefix(1).uppercased() + why.dropFirst()
         log.notice("haptic engine \(why, privacy: .public)")
     }
 
     private func fail(_ what: String, _ error: Error) {
-        lastError = "\(what): \(error.localizedDescription)"
         log.error("\(what, privacy: .public): \(String(describing: error), privacy: .public)")
     }
 

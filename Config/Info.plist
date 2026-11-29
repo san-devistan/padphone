@@ -8,6 +8,11 @@
 	<string>Padphone uses Bluetooth to keep your iPhone connected to your Mac as a game controller when they share no Wi-Fi.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_padphone._udp</string>
