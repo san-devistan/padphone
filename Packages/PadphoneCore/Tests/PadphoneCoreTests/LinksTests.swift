@@ -246,3 +246,27 @@ struct InputRateTests {
         #expect(LinkKind.allCases.map(\.inputTicks) == [1, 1, 2, 2])
     }
 }
+
+struct LinkReadoutTests {
+    @Test func showsTheLinkAndItsRoundTrip() {
+        #expect(LinkReadout.connection(.wifi, roundTripMs: 7.24) == "Wi-Fi · 7.2 ms")
+        #expect(LinkReadout.connection(.bluetooth, roundTripMs: 52.4) == "Bluetooth · 52 ms")
+        #expect(LinkReadout.connection(.p2p, roundTripMs: 12) == "Peer-to-peer Wi-Fi · 12 ms")
+        #expect(LinkReadout.connection(.usb, roundTripMs: 0.8) == "Cable · 0.8 ms")
+    }
+
+    @Test func dropsAnUnknownRoundTrip() {
+        #expect(LinkReadout.connection(.wifi, roundTripMs: nil) == "Wi-Fi")
+        #expect(LinkReadout.roundTrip(ms: nil) == "– ms")
+    }
+
+    @Test func saysWhenThereIsNoLink() {
+        #expect(LinkReadout.connection(nil, roundTripMs: nil) == "Not connected")
+        #expect(LinkReadout.connection(nil, roundTripMs: 7) == "Not connected")
+    }
+
+    @Test func keepsOneDecimalOnlyUnderTenMilliseconds() {
+        #expect(LinkReadout.roundTrip(ms: 9.94) == "9.9 ms")
+        #expect(LinkReadout.roundTrip(ms: 10.4) == "10 ms")
+    }
+}

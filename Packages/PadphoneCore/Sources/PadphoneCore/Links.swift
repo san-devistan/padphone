@@ -15,9 +15,9 @@ public enum LinkKind: String, CaseIterable, Comparable, Sendable, CustomStringCo
 
     public var description: String {
         switch self {
-        case .usb: "cable"
+        case .usb: "Cable"
         case .wifi: "Wi-Fi"
-        case .p2p: "peer-to-peer Wi-Fi"
+        case .p2p: "Peer-to-peer Wi-Fi"
         case .bluetooth: "Bluetooth"
         }
     }
@@ -34,6 +34,22 @@ public enum LinkKind: String, CaseIterable, Comparable, Sendable, CustomStringCo
     public static func allowed(_ list: String?) -> Set<LinkKind> {
         let kinds = Set((list ?? "").split(separator: ",").compactMap { LinkKind(rawValue: $0.trimmingCharacters(in: .whitespaces)) })
         return kinds.isEmpty ? Set(allCases) : kinds
+    }
+}
+
+/// The link as people read it: on the phone's status pill and in its Settings, and in the Mac's menu.
+public enum LinkReadout {
+    /// "7.2 ms" under 10 ms, "52 ms" from there, "– ms" before a round trip is known.
+    public static func roundTrip(ms: Double?) -> String {
+        guard let ms else { return "– ms" }
+        return String(format: ms < 10 ? "%.1f ms" : "%.0f ms", ms)
+    }
+
+    /// "Wi-Fi · 7.2 ms", just "Wi-Fi" before a round trip is known, or "Not connected" without a link.
+    public static func connection(_ kind: LinkKind?, roundTripMs: Double?) -> String {
+        guard let kind else { return "Not connected" }
+        guard roundTripMs != nil else { return kind.description }
+        return "\(kind) · \(roundTrip(ms: roundTripMs))"
     }
 }
 

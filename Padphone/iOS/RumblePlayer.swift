@@ -80,22 +80,6 @@ final class RumblePlayer {
         }
     }
 
-    /// A hit, then half a second of engine rumble, apart from any game: whether this phone can buzz at all.
-    func test() {
-        guard isSupported, let engine = startedEngine() else { return }
-        do {
-            let events = [
-                Self.transient(HapticLevel(intensity: 1, sharpness: 0.8), at: 0),
-                CHHapticEvent(eventType: .hapticContinuous, parameters: Self.parameters(HapticLevel(intensity: 0.85, sharpness: 0.35)),
-                              relativeTime: 0.15, duration: 0.5),
-            ]
-            try engine.makePlayer(with: CHHapticPattern(events: events, parameters: [])).start(atTime: CHHapticTimeImmediate)
-            log.notice("test rumble played")
-        } catch {
-            fail("test rumble", error)
-        }
-    }
-
     /// Stops the rumble at once: the phone disconnected.
     func stop() {
         mute?.cancel()

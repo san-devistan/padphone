@@ -9,6 +9,18 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
+                    LabeledContent("Connection") {
+                        HStack(spacing: 6) {
+                            if let link = model.linkKind {
+                                LinkIcon(kind: link, size: 15)
+                            }
+                            Text(LinkReadout.connection(model.linkKind, roundTripMs: model.roundTripMs))
+                                .monospacedDigit()
+                        }
+                    }
+                }
+
+                Section {
                     TextField("Name", text: $model.name)
                         .textInputAutocapitalization(.words)
                 } header: {
@@ -81,8 +93,6 @@ private struct RumbleCheck: View {
 
     var body: some View {
         Section {
-            Button("Test rumble") { model.haptics.test() }
-                .disabled(!model.haptics.isSupported)
             LabeledContent("Haptics", value: model.haptics.status)
             LabeledContent("Rumbles received", value: "\(model.rumblesReceived)")
             if let r = model.lastRumble {
@@ -97,7 +107,7 @@ private struct RumbleCheck: View {
         } header: {
             Text("Rumble check")
         } footer: {
-            Text("The test plays a hit, then half a second of engine rumble. No buzz: check Settings › Sounds & Haptics. Rumbles received stays at 0 in a game: the Mac sends none.")
+            Text("No buzz in a game: check Settings › Sounds & Haptics. Rumbles received stays at 0: the Mac sends none.")
         }
     }
 

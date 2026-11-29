@@ -170,12 +170,10 @@ private struct StatusPill: View {
                 Text(model.player > 0 ? "P\(model.player)" : "P–")
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                 if let link = model.linkKind {
-                    Image(systemName: link.symbol)
-                        .font(.system(size: 11, weight: .semibold))
+                    LinkIcon(kind: link, size: 11)
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel(link.description)
                 }
-                Text(model.roundTripMs.map { String(format: $0 < 10 ? "%.1f ms" : "%.0f ms", $0) } ?? "– ms")
+                Text(LinkReadout.roundTrip(ms: model.roundTripMs))
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)

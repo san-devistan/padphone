@@ -81,8 +81,8 @@ private struct PhoneRow: View {
                 .foregroundStyle(row.isConnected ? Color.accentColor : .secondary)
                 .overlay(alignment: .bottomTrailing) {
                     if row.isConnected, let link = row.link {
-                        Image(systemName: link.symbol)
-                            .font(.system(size: 8, weight: .bold))
+                        LinkIcon(kind: link, size: 8, weight: .bold)
+                            .frame(width: 10, height: 10)
                             .padding(2)
                             .background(Circle().fill(.background))
                             .offset(x: 5, y: 3)
@@ -120,7 +120,7 @@ private struct PhoneRow: View {
         var parts = [row.player > 0 ? "Player \(row.player)" : "No player yet"]
         if !row.hasController { parts.append("no controller") }
         parts.append(row.link?.description ?? "no link")
-        parts.append(row.roundTripMs.map { String(format: $0 < 10 ? "%.1f ms" : "%.0f ms", $0) } ?? "– ms")
+        parts.append(LinkReadout.roundTrip(ms: row.roundTripMs))
         parts.append(row.lossPercent.map { String(format: "%.0f%% loss", $0) } ?? "–% loss")
         return parts.joined(separator: " · ")
     }
