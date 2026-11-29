@@ -64,7 +64,8 @@ private struct PadView: View {
                     .padding(.top, 32)
                 VStack(spacing: 12) {
                     HStack { chip("R"); chip("ZR") }
-                    Cross(top: chip("Y"), left: chip("X"), right: chip("B"), bottom: chip("A"))
+                    // Where the phone has them; GameController reports them by label.
+                    Cross(top: chip("X"), left: chip("Y"), right: chip("A"), bottom: chip("B"))
                     Stick(position: state.rightStick, isPressed: state.pressed.contains("R stick"))
                 }
             }
