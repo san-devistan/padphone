@@ -3,8 +3,8 @@ import Network
 import os
 import PadphoneCore
 
-/// The phone's end of the wire, to one Mac, over every link it can get (`LinkKind`): cable, router Wi-Fi, peer-to-peer
-/// Wi-Fi, Bluetooth. Each link says hello when it comes up and every second, and is probed with a ping 10 times a second;
+/// The phone's end of the wire, to one Mac, over every link it can get (`LinkKind`): cable, router Wi-Fi, Bluetooth,
+/// peer-to-peer Wi-Fi. Each link says hello when it comes up and every second, and is probed with a ping 10 times a second;
 /// `LinkPolicy` picks the one inputs go on. The Mac answers on the link the phone last sent an input on, so a switch keeps
 /// the session: same slot, same controller.
 ///

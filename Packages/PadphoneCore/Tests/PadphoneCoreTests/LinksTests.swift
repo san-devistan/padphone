@@ -105,9 +105,58 @@ struct LinkPolicyTests {
         #expect(LinkKind.allowed("bogus") == Set(LinkKind.allCases))
     }
 
-    @Test func linksRankCableWiFiPeerToPeerBluetooth() {
-        #expect(LinkKind.allCases.sorted() == [.usb, .wifi, .p2p, .bluetooth])
-        #expect(LinkKind.usb < .wifi && LinkKind.p2p < .bluetooth)
+    @Test func linksRankCableWiFiBluetoothPeerToPeer() {
+        #expect(LinkKind.allCases.sorted() == [.usb, .wifi, .bluetooth, .p2p])
+        #expect(LinkKind.usb < .wifi && LinkKind.bluetooth < .p2p)
+        #expect(LinkKind.allCases.filter(\.isLastResort) == [.p2p])
+    }
+
+    // MARK: Peer-to-peer Wi-Fi, the last resort
+
+    /// Its round trip as measured: about 80 ms, with spikes to 300 ms.
+    static func p2p(_ step: Int) -> LinkHealth { up(rtt: [0.06, 0.09, 0.3, 0.12, 0.05][step % 5]) }
+
+    @Test func peerToPeerIsUsedOnlyWhenNothingElseIsAlive() {
+        var policy = LinkPolicy(at: 0)
+        policy.update([.wifi: Self.up()], at: 0)
+        // Wi-Fi drops: a slow Bluetooth beats a quick peer-to-peer
+        #expect(policy.update([.wifi: Self.down, .bluetooth: Self.up(rtt: 0.3), .p2p: Self.up(rtt: 0.01)], at: 1) == .bluetooth)
+        // Bluetooth drops too: peer-to-peer at once
+        #expect(policy.update([.wifi: Self.down, .bluetooth: Self.silent, .p2p: Self.up(rtt: 0.01)], at: 2) == .p2p)
+    }
+
+    @Test func peerToPeerNeverTakesOverFromALinkThatIsAlive() {
+        var policy = LinkPolicy(at: 0)
+        policy.update([.bluetooth: Self.up(rtt: 0.03)], at: 0)
+        for step in 1...50 {
+            let bluetooth = Self.up(rtt: 0.03, loss: step % 4 == 0 ? 0 : 0.4)   // mostly lossy, now and then fine
+            #expect(policy.update([.bluetooth: bluetooth, .p2p: Self.up(rtt: 0.01)], at: Double(step) * 0.1) == .bluetooth)
+        }
+    }
+
+    @Test func peerToPeerStaysWhateverItsRoundTripUntilABetterLinkIsHealthyForASecond() {
+        var policy = LinkPolicy(at: 0)
+        for step in 0..<50 {
+            #expect(policy.update([.p2p: Self.p2p(step)], at: Double(step) * 0.1) == .p2p)
+        }
+        // Bluetooth comes back, but lossy: no switch
+        for step in 50..<70 {
+            #expect(policy.update([.p2p: Self.p2p(step), .bluetooth: Self.up(loss: 0.4)], at: Double(step) * 0.1) == .p2p)
+        }
+        // Healthy: it takes over after the usual second
+        #expect(policy.update([.p2p: Self.p2p(70), .bluetooth: Self.up()], at: 7.0) == .p2p)
+        #expect(policy.update([.p2p: Self.p2p(79), .bluetooth: Self.up()], at: 7.9) == .p2p)
+        #expect(policy.update([.p2p: Self.p2p(80), .bluetooth: Self.up()], at: 8.0) == .bluetooth)
+    }
+
+    @Test func peerToPeerGoingSilentFallsBackToAnyLinkAlive() {
+        var policy = LinkPolicy(at: 0)
+        policy.update([.p2p: Self.up()], at: 0)
+        policy.update([.p2p: Self.up(), .bluetooth: Self.up(loss: 0.4)], at: 1)
+        #expect(policy.active == .p2p)
+        // A gap between AWDL windows longer than the silence: the lossy Bluetooth still works, so it takes over
+        #expect(policy.update([.p2p: Self.silent, .bluetooth: Self.up(loss: 0.4)], at: 1.3) == .bluetooth)
+        #expect(policy.update([.p2p: Self.up(), .bluetooth: Self.up(loss: 0.4)], at: 5) == .bluetooth)
     }
 }
 

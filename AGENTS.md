@@ -6,8 +6,10 @@ Phones talk to the Mac over whichever link works best, picked automatically (`Li
 
 1. USB cable: the phone listens on TCP port 52301 on its loopback; the Mac reaches it through usbmuxd (peertalk approach), length-prefixed messages (`StreamFrame`).
 2. Router Wi-Fi: UDP plus Bonjour `_padphone._udp`.
-3. Peer-to-peer Wi-Fi (AWDL): the same service, only while no cable or router Wi-Fi is healthy (AWDL makes router Wi-Fi jittery). Inputs reach the Mac in a few ms, but each message to the phone waits for the phone's next AWDL window: 5 to 300 ms, about 80 on average (measured while both were also on router Wi-Fi).
-4. Bluetooth LE: the phone is a peripheral with Padphone's service (`PadphoneProtocol.bluetooth*`), the Mac a central.
+3. Bluetooth LE: the phone is a peripheral with Padphone's service (`PadphoneProtocol.bluetooth*`), the Mac a central.
+4. Peer-to-peer Wi-Fi (AWDL): the same UDP service, the last resort (`LinkKind.isLastResort`): used only while no other link is alive, whatever its round trip. Inputs reach the Mac in a few ms, but each message to the phone waits for the phone's next AWDL window: 5 to 300 ms, about 80 on average (measured while both were also on router Wi-Fi).
+
+Bluetooth and peer-to-peer Wi-Fi are only brought up while no cable or router Wi-Fi is healthy: AWDL makes router Wi-Fi jittery.
 
 ## Commands
 

@@ -4,10 +4,10 @@ public enum LinkKind: String, CaseIterable, Comparable, Sendable, CustomStringCo
     case usb
     /// The router's Wi-Fi: UDP over the LAN.
     case wifi
-    /// Peer-to-peer Wi-Fi (AWDL), when phone and Mac share no network.
-    case p2p
-    /// Bluetooth LE: the last resort.
+    /// Bluetooth LE.
     case bluetooth
+    /// Peer-to-peer Wi-Fi (AWDL), when phone and Mac share no network: the last resort (`isLastResort`).
+    case p2p
 
     public static func < (a: LinkKind, b: LinkKind) -> Bool {
         allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)!
@@ -24,6 +24,11 @@ public enum LinkKind: String, CaseIterable, Comparable, Sendable, CustomStringCo
 
     /// Kept up whenever they are there: cheap, and no harm to the others.
     public var isPrimary: Bool { self == .usb || self == .wifi }
+
+    /// Used only while no other link is alive, however it does. Peer-to-peer Wi-Fi delivers inputs to the Mac in a few
+    /// ms, but each message to the phone waits for the phone's next AWDL window: 5 to 300 ms, about 80 on average. Its
+    /// smoothed round trip keeps crossing `LinkPolicy.maxRoundTrip`, so judged by its health it would come and go.
+    public var isLastResort: Bool { self == Self.allCases.last }
 
     /// The phone sends an input every this many stream ticks (125 Hz at 1). Peer-to-peer Wi-Fi and Bluetooth carry fewer
     /// packets: half rate there, still three IMU samples an input (a Pro Controller's 66 Hz).
@@ -126,7 +131,9 @@ public struct LinkProbe: Sendable {
 ///   that comes and goes does not make the phone flap.
 /// - When the active link goes silent for `silence` (or down), the best one alive takes over at once.
 /// - An active link that is alive but unhealthy (slow, lossy) gives way to any link healthy for `settle`.
-/// - Peer-to-peer Wi-Fi and Bluetooth (`fallbacks`) are only kept up while no cable or router Wi-Fi is healthy: AWDL
+/// - The last resort (`LinkKind.isLastResort`) never counts as healthy: it is used only while no other link is alive,
+///   never takes over from one, and stays until a better link is healthy for `settle` or it goes silent.
+/// - Bluetooth and peer-to-peer Wi-Fi (`fallbacks`) are only kept up while no cable or router Wi-Fi is healthy: AWDL
 ///   makes router Wi-Fi jittery. While they are up, both are, so a failover between them needs no connection setup.
 public struct LinkPolicy: Sendable {
     /// A link silent this long is dead: the phone probes every link about 10 times a second.
@@ -157,7 +164,7 @@ public struct LinkPolicy: Sendable {
     @discardableResult
     public mutating func update(_ links: [LinkKind: LinkHealth], at now: Double) -> LinkKind? {
         for kind in LinkKind.allCases {
-            if allowed.contains(kind), links[kind]?.isHealthy == true {
+            if allowed.contains(kind), !kind.isLastResort, links[kind]?.isHealthy == true {
                 healthySince[kind] = healthySince[kind] ?? now
             } else {
                 healthySince[kind] = nil
