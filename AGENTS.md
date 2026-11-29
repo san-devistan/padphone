@@ -59,6 +59,7 @@ Launch arguments, for tests only:
 | --- | --- | --- |
 | Mac | `-padphoneAutoApprove YES` | Allows every new phone without a click |
 | Mac | `-padphoneTestControllers 2 -padphoneTestIdentity clone` | Adds debug test controllers at launch |
+| Mac | `-padphoneShowControllerTest YES` | Opens the Test Controllers window at launch (every controller, as GameController reads it), for recordings |
 | iPhone | `-padphoneSyntheticInput YES` | Connects to the first Mac found and sends `TestPattern.first` through the network instead of touches and sensors |
 | iPhone | `-padphoneOrientation landscapeLeft` | Turns the picture that way (the Simulator cannot be rotated without Simulator.app) |
 | iPhone | `-padphoneLinks bluetooth` | Uses only the links named (`usb`, `wifi`, `p2p`, `bluetooth`, comma-separated) |

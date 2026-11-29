@@ -4,6 +4,7 @@ import SwiftUI
 struct ContentView: View {
     let hub: PhoneHub
     let testController: TestController
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -27,6 +28,10 @@ struct ContentView: View {
             HStack {
                 ProtocolBadge()
                 Spacer()
+                Button("Test controllers…") {
+                    openWindow(id: ControllerTestView.windowID)
+                    NSApplication.shared.activate()
+                }
                 Button("Quit Padphone") {
                     NSApplication.shared.terminate(nil)
                 }
